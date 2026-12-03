@@ -139,3 +139,16 @@ def test_render_duration_and_sync(tmp_path):
     late = [int(np.min(np.abs(astarts - v))) for v in vstarts]
     assert max(late) <= 1, f"ses-görüntü kayması (kare): {late}"
 
+
+
+def test_short_word_near_speech_kept_isolated_blip_removed():
+    hop = 0.032
+    vad = np.zeros(400, dtype=np.float32)
+    vad[100:106] = 1.0  # 0.19 sn'lik kısa kelime ("Evet,")
+    vad[113:200] = 1.0  # hemen ardından uzun konuşma
+    vad[330:334] = 1.0  # tek başına kısa ses (klavye tıkı)
+    db = np.zeros_like(vad)
+    s = Settings(pad_before=0, pad_after=0, min_silence=0.6, min_speech=0.25)
+    segs = compute_segments(vad, db, hop, 400 * hop, s)
+    assert len(segs) == 1
+    assert segs[0][0] <= 100 * hop + 1e-6 and segs[0][1] >= 200 * hop - 1e-6

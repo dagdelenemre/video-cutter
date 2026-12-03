@@ -102,14 +102,28 @@ def compute_segments(vad: np.ndarray, db: np.ndarray, hop: float, duration: floa
     """Tutulacak parçaları (saniye cinsinden) döndürür."""
     mask = speech_mask(vad, db, hop, s)
     runs = _runs(mask)
-    # 1) Çok kısa ses patlamalarını at (klavye, tık, öksürük...)
+    # 1) Yalnız başına duran kısa ses patlamalarını at (klavye, tık, öksürük...).
+    #    Gerçek konuşmanın yakınındaki kısa sesler ("Evet," gibi tek kelimeler) korunur.
     min_len = s.min_speech / hop
-    runs = [(a, b) for a, b in runs if (b - a) >= min_len]
-    if not runs:
+    max_gap = s.min_silence / hop
+    long_runs = [(a, b) for a, b in runs if (b - a) >= min_len]
+    if not long_runs:
         return []
+    l_starts = np.array([a for a, _ in long_runs])
+    l_ends = np.array([b for _, b in long_runs])
+    kept = []
+    for a, b in runs:
+        if (b - a) >= min_len:
+            kept.append((a, b))
+            continue
+        j = int(np.searchsorted(l_starts, a))  # sonraki uzun parça
+        gap_next = l_starts[j] - b if j < len(l_starts) else np.inf
+        gap_prev = a - l_ends[j - 1] if j > 0 else np.inf
+        if min(gap_next, gap_prev) < max_gap:
+            kept.append((a, b))
+    runs = kept
     # 2) Kısa boşlukları birleştir (konuşma doğal aksın)
     merged = [list(runs[0])]
-    max_gap = s.min_silence / hop
     for a, b in runs[1:]:
         if a - merged[-1][1] < max_gap:
             merged[-1][1] = b
