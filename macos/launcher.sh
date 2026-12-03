@@ -4,12 +4,18 @@
 # - Program zaten açıksa sadece tarayıcıyı açar.
 # - Programı arka planda başlatır; tarayıcı kapanınca program kendiliğinden kapanır.
 
+# Finder, betik tabanlı uygulamaları Apple Silicon'da Intel modunda (Rosetta) başlatabiliyor.
+# Öyleyse kendimizi yerel (arm64) modda yeniden başlatalım; yoksa kütüphaneler uyuşmaz.
+if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = "1" ]; then
+  exec /usr/bin/arch -arm64 /bin/bash "$0" "$@"
+fi
+
 RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
 SUPPORT="$HOME/Library/Application Support/VideoBoslukKesici"
 LOG="$HOME/Library/Logs/VideoBoslukKesici.log"
 VENV="$SUPPORT/venv"
 PORTFILE="$SUPPORT/port"
-VERSION="$(cat "$RES/VERSION" 2>/dev/null || echo dev)"
+VERSION="$(cat "$RES/VERSION" 2>/dev/null || echo dev)-$(uname -m)"
 TITLE="Video Boşluk Kesici"
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
