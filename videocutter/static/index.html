@@ -70,7 +70,10 @@ code { font-size: 13px; word-break: break-all; }
 </head>
 <body>
 <main>
-  <h1>Video Boşluk Kesici</h1>
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <h1>Video Boşluk Kesici</h1>
+    <button id="quitBtn" title="Programı tamamen kapatır">Kapat</button>
+  </div>
   <p class="sub">Videodaki konuşma olmayan yerleri otomatik keser. Her şey bu bilgisayarda çalışır, video hiçbir yere yüklenmez.</p>
 
   <section class="card">
@@ -425,8 +428,23 @@ function onRendered(res) {
 }
 $("revealBtn").onclick = () => api("/api/reveal", {path: lastOutput});
 
+// ---------------- açık olduğumuzu sunucuya bildir; "Kapat"
+const ping = () => api("/api/ping", {}).catch(() => {});
+setInterval(ping, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) ping(); });
+$("quitBtn").onclick = async () => {
+  try { await api("/api/quit", {}); }
+  catch (e) {
+    if (!confirm(e.message + "\n\nYine de kapatılsın mı? Süren işlem iptal edilir.")) return;
+    await api("/api/quit", {force: true}).catch(() => {});
+  }
+  document.querySelector("main").innerHTML =
+    '<h1>Program kapatıldı</h1><p class="sub">Bu sekmeyi kapatabilirsiniz. Tekrar açmak için uygulamaya çift tıklayın.</p>';
+};
+
 // ---------------- başlangıç
 (async () => {
+  ping();
   const st = await api("/api/state");
   isMac = st.is_mac; defaults = st.defaults;
   if (!isMac) $("pickBtn").textContent = "Dosya yolu yazın →";

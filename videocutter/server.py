@@ -36,6 +36,8 @@ class AppState:
         self.job: dict = {"kind": None, "running": False}
         self.cancel_flag = threading.Event()
         self.renderer: Renderer | None = None
+        self.last_ping = time.monotonic()
+        self.httpd = None
 
     def set_job(self, **kw):
         with self.lock:
@@ -316,6 +318,17 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=run_render, args=(s, out, jobs), daemon=True).start()
             return self._json({"ok": True, "output": out})
 
+        if path == "/api/ping":
+            STATE.last_ping = time.monotonic()
+            return self._json({"ok": True})
+
+        if path == "/api/quit":
+            if busy and not body.get("force"):
+                return self._json({"error": "Şu an bir işlem sürüyor. Önce iptal edin."}, 409)
+            self._json({"ok": True})
+            threading.Thread(target=shutdown, daemon=True).start()
+            return
+
         if path == "/api/cancel":
             STATE.cancel_flag.set()
             r = STATE.renderer
@@ -343,13 +356,43 @@ def _free_port(preferred: int) -> int:
     return 0
 
 
-def serve(port: int = 8765, open_browser: bool = True):
+def shutdown():
+    STATE.cancel_flag.set()
+    if STATE.renderer:
+        STATE.renderer.cancel()
+    if STATE.httpd:
+        STATE.httpd.shutdown()
+
+
+def _idle_watchdog(timeout: float):
+    """Tarayıcı sekmesi kapandıktan bir süre sonra (ve iş yoksa) programı kapat."""
+    while True:
+        time.sleep(10)
+        idle = time.monotonic() - STATE.last_ping
+        if idle > timeout and not STATE.job_snapshot().get("running"):
+            print(f"{int(idle)} sn boyunca arayüz açık değildi, kapanıyor.", flush=True)
+            shutdown()
+            return
+
+
+def serve(port: int = 8765, open_browser: bool = True, auto_exit: float = 0,
+          port_file: str | None = None):
     port = _free_port(port)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.daemon_threads = True
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    STATE.httpd = httpd
+    real_port = httpd.server_address[1]
+    url = f"http://127.0.0.1:{real_port}/"
     print("\n  Video Boşluk Kesici çalışıyor:", url)
     print("  Kapatmak için bu pencereyi kapatın (veya Ctrl+C).\n", flush=True)
+    if port_file:
+        tmp = port_file + ".tmp"
+        with open(tmp, "w") as fh:
+            fh.write(str(real_port))
+        os.replace(tmp, port_file)
+    if auto_exit > 0:
+        STATE.last_ping = time.monotonic() + 120  # ilk açılışta tarayıcıya zaman tanı
+        threading.Thread(target=_idle_watchdog, args=(auto_exit,), daemon=True).start()
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
@@ -361,3 +404,9 @@ def serve(port: int = 8765, open_browser: bool = True):
         if STATE.renderer:
             STATE.renderer.cancel()
         httpd.server_close()
+        if port_file:
+            try:
+                if open(port_file).read().strip() == str(real_port):
+                    os.remove(port_file)
+            except OSError:
+                pass

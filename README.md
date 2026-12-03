@@ -12,12 +12,22 @@ CapCut'ta sesi sonuna kadar açıp dalga formunda alçak yerleri elle kesmenin o
 
 ## Mac'te kurulum (teknik bilgi gerekmez)
 
-1. Bu sayfada yeşil **Code** düğmesine, ardından **Download ZIP**'e tıklayın. İndirilen ZIP'i açın.
-2. Klasördeki **`Baslat.command`** dosyasına **sağ tıklayıp → Aç** deyin. İlk seferde Mac "tanımlanmamış geliştirici" uyarısı verirse yine **Aç**'a basın. Bu sadece ilk seferde sorulur.
-3. Bir Terminal penceresi açılır. **İlk açılışta** gerekli her şey otomatik indirilir (birkaç dakika sürebilir, internet gerekir).
-4. Tarayıcıda program açılır. Sonraki açılışlarda `Baslat.command`'a çift tıklamanız yeterli.
+1. Sağ taraftaki **Releases** bölümünden **`VideoBoslukKesici-mac.zip`** dosyasını indirin ve çift tıklayarak açın.
+2. Çıkan **Video Boşluk Kesici** uygulamasını **Uygulamalar** (Applications) klasörüne sürükleyin.
+3. Uygulamaya çift tıklayın. Uygulama Apple'a kayıtlı olmadığı için Mac ilk seferde açmayı engelleyebilir:
+   - **macOS 15 (Sequoia) ve sonrası:** Uyarıyı kapatın, **Sistem Ayarları → Gizlilik ve Güvenlik**'e gidin, aşağıda "Video Boşluk Kesici engellendi" yazısının yanındaki **Yine de Aç**'a basın.
+   - **Daha eski macOS:** Uygulamaya **sağ tıklayıp → Aç** deyin, çıkan pencerede yine **Aç**'a basın.
 
-> Terminal penceresi açık kaldığı sürece program çalışır. İşiniz bitince pencereyi kapatabilirsiniz.
+   Bu sadece ilk seferde gerekir.
+4. **İlk açılışta** "kurulum yapılıyor" mesajı çıkar. Gerekli her şey otomatik indirilir (birkaç dakika sürebilir, internet gerekir). Sonra program tarayıcıda açılır.
+
+Sonraki açılışlarda uygulamaya tıklamanız yeterli. Tarayıcı sekmesini kapattıktan birkaç dakika sonra program kendiliğinden kapanır, sağ üstteki **Kapat** düğmesiyle hemen de kapatabilirsiniz. Sorun çıkarsa günlük dosyası: `~/Library/Logs/VideoBoslukKesici.log`
+
+<details>
+<summary>Alternatif: Uygulama yerine kaynak koddan çalıştırma</summary>
+
+Yeşil **Code → Download ZIP** ile indirip klasördeki `Baslat.command`'a sağ tıklayıp → Aç deyin. Program bir Terminal penceresiyle birlikte açılır, pencere açık kaldığı sürece çalışır.
+</details>
 
 ## Kullanım
 
@@ -58,6 +68,15 @@ Testler (Türkçe sentetik konuşma için `espeak-ng` gerekir):
 ```bash
 uv run --extra test pytest tests -q
 ```
+
+Mac uygulamasını paketlemek (her işletim sisteminde çalışır) ve uçtan uca denemek:
+
+```bash
+python scripts/build_mac_app.py      # dist/VideoBoslukKesici-mac.zip
+scripts/smoke_test_app.sh            # kurulum, analiz, render, kapatma
+```
+
+GitHub Actions her push'ta testleri çalıştırır, uygulamayı paketler ve gerçek bir macOS makinesinde uçtan uca dener. `main`'e push'ta Releases'taki indirme dosyası güncellenir.
 
 Testler şunları doğrular: yayıncı ve kısık telefon sesinin tamamen tutulması, klavye tıkırtılarının kesilmesi, ayarların doğru uygulanması ve paralel render sonrası ses-görüntü senkronunun 1 kare içinde kalması.
 

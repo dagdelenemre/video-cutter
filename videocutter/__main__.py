@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 
@@ -42,13 +43,22 @@ def main(argv=None):
     ap.add_argument("--sadece-analiz", action="store_true", help="video oluşturmadan istatistik göster")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--tarayici-acma", action="store_true", help="arayüzde tarayıcıyı otomatik açma")
+    ap.add_argument("--otomatik-kapan", dest="auto_exit", type=float, default=0,
+                    help="arayüz bu kadar saniye açık değilse kapan (Mac uygulaması için)")
+    ap.add_argument("--port-dosyasi", dest="port_file", help="çalışılan portu bu dosyaya yaz")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
 
     if not a.input:
         from .server import serve
 
-        serve(a.port, open_browser=not a.tarayici_acma)
+        if a.auto_exit and hasattr(os, "setsid"):
+            try:
+                os.setsid()  # başlatan uygulama kapansa da çalışmaya devam et
+            except OSError:
+                pass
+        serve(a.port, open_browser=not a.tarayici_acma, auto_exit=a.auto_exit,
+              port_file=a.port_file)
         return 0
 
     from .analyze import analyze
