@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Boşluk Kesici</title>
+<style>
+:root {
+  --bg: #f4f4f6; --card: #ffffff; --text: #1c1c22; --muted: #6b6b76; --border: #e2e2e8;
+  --accent: #3b6cf6; --accent-text: #ffffff; --keep: #2fa86a; --cut: #e5484d;
+  --wave: #8a8aa0; --track: #ececf2; --danger: #e5484d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141418; --card: #1d1d23; --text: #ececf1; --muted: #9a9aa8; --border: #2e2e38;
+    --accent: #5b84ff; --accent-text: #ffffff; --keep: #3cc47e; --cut: #ff6369;
+    --wave: #77778c; --track: #26262f;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px; margin-bottom: 16px; }
+.card h2 { font-size: 16px; margin: 0 0 12px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+input[type=text] { flex: 1; min-width: 200px; padding: 9px 11px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; }
+button { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; font-weight: 500; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.big { padding: 12px 22px; font-size: 16px; }
+button:disabled { opacity: .5; cursor: default; }
+button.danger { color: var(--danger); }
+.hidden { display: none !important; }
+.muted { color: var(--muted); font-size: 13px; }
+.err { color: var(--danger); margin-top: 8px; white-space: pre-wrap; font-size: 14px; }
+.progress { margin-top: 14px; }
+.bar { height: 10px; background: var(--track); border-radius: 6px; overflow: hidden; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.progress .label { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 14px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+video { width: 100%; background: #000; border-radius: 8px; max-height: 360px; }
+canvas { width: 100%; display: block; border-radius: 6px; cursor: pointer; background: var(--track); }
+#overview { height: 46px; margin-top: 10px; }
+#detail { height: 110px; margin-top: 8px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.stat { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); }
+.setting { margin-bottom: 14px; }
+.setting .top { display: flex; justify-content: space-between; font-size: 14px; font-weight: 500; }
+.setting .top output { font-variant-numeric: tabular-nums; color: var(--accent); }
+.setting input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+.setting .hint { font-size: 12px; color: var(--muted); }
+details { margin-top: 6px; }
+summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+select { padding: 7px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 8px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.done { background: color-mix(in srgb, var(--keep) 12%, transparent); border: 1px solid var(--keep);
+  border-radius: 8px; padding: 12px; margin-top: 14px; }
+code { font-size: 13px; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video Boşluk Kesici</h1>
+  <p class="sub">Videodaki konuşma olmayan yerleri otomatik keser. Her şey bu bilgisayarda çalışır, video hiçbir yere yüklenmez.</p>
+
+  <section class="card">
+    <h2>1. Video seç</h2>
+    <div class="row">
+      <button id="pickBtn" class="primary">Video Seç…</button>
+      <input type="text" id="pathInput" placeholder="veya dosya yolunu buraya yapıştırın: /Users/.../video.mp4">
+      <button id="analyzeBtn">Analiz Et</button>
+    </div>
+    <div id="fileInfo" class="muted" style="margin-top:8px"></div>
+    <div id="anProgress" class="progress hidden">
+      <div class="label"><span id="anStage">…</span><span id="anPct"></span></div>
+      <div class="bar"><div id="anBar"></div></div>
+      <div class="row" style="margin-top:8px"><button class="danger" id="anCancel">İptal</button></div>
+    </div>
+    <div id="anError" class="err"></div>
+  </section>
+
+  <section class="card hidden" id="editCard">
+    <h2>2. Ayarla ve önizle</h2>
+    <div class="grid">
+      <div>
+        <video id="player" controls preload="metadata"></video>
+        <div id="videoWarn" class="muted hidden">Bu video formatı tarayıcıda önizlenemiyor, ama kesim yine de çalışır.</div>
+        <label class="chk"><input type="checkbox" id="previewCut" checked> Oynatırken kesilen yerleri atla (kesilmiş hâlini dinle)</label>
+        <canvas id="overview" title="Tüm video – tıklayarak oraya git"></canvas>
+        <canvas id="detail" title="Yakın görünüm (60 sn) – tıklayarak oraya git"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--keep)"></i>Kalacak</span>
+          <span><i style="background:var(--cut)"></i>Kesilecek</span>
+          <span>Üstteki şerit tüm video; alttaki bulunduğunuz yerin yakın görüntüsü</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="stOrig">–</b><span>Orijinal süre</span></div>
+          <div class="stat"><b id="stNew">–</b><span>Yeni süre</span></div>
+          <div class="stat"><b id="stPct">–</b><span>Kesilen</span></div>
+          <div class="stat"><b id="stCuts">–</b><span>Kesim sayısı</span></div>
+        </div>
+      </div>
+      <div id="settings">
+        <div class="setting" data-key="sensitivity" data-min="0.05" data-max="0.95" data-step="0.05" data-fmt="pct">
+          <div class="top"><span>Konuşma hassasiyeti</span><output></output></div>
+          <input type="range">
+          <div class="hint">Yüksek: kısık sesleri (telefondaki kişi) de konuşma sayar. Düşük: sadece net konuşmalar kalır.</div>
+        </div>
+        <div class="setting" data-key="pad_before" data-min="0" data-max="1" data-step="0.05" data-fmt="sec">
+          <div class="top"><span>Konuşmadan önce bırakılan pay</span><output></output></div>
+          <input type="range">
+          <div class="hint">Konuşma başlamadan bu kadar önceden kesilir.</div>
+        </div>
+        <div class="setting" data-key="pad_after" data-min="0" data-max="2" data-step="0.05" data-fmt="sec">
+          <div class="top"><span>Konuşmadan sonra bırakılan pay</span><output></output></div>
+          <input type="range">
+          <div class="hint">Konuşma bittikten sonra bu kadar bekleyip keser. Ses tam bittiği yerden kesilmesin diye.</div>
+        </div>
+        <div class="setting" data-key="min_silence" data-min="0.1" data-max="5" data-step="0.1" data-fmt="sec">
+          <div class="top"><span>Kesilecek en kısa boşluk</span><output></output></div>
+          <input type="range">
+          <div class="hint">Bundan kısa sessizliklere dokunulmaz, konuşma doğal akar.</div>
+        </div>
+        <div class="setting" data-key="min_speech" data-min="0" data-max="1.5" data-step="0.05" data-fmt="sec">
+          <div class="top"><span>En kısa konuşma (klavye filtresi)</span><output></output></div>
+          <input type="range">
+          <div class="hint">Bundan kısa ses parçaları (klavye tıkı, sandalye sesi…) konuşma sayılmaz.</div>
+        </div>
+        <details id="adv">
+          <summary>Gelişmiş ayarlar</summary>
+          <div class="setting">
+            <div class="top"><span>Algılama yöntemi</span></div>
+            <select id="mode" style="width:100%;margin-top:6px">
+              <option value="vad">Yapay zekâ ile konuşma algılama (önerilen)</option>
+              <option value="energy">Ses seviyesine göre (CapCut dalga formu gibi)</option>
+            </select>
+            <div class="hint">Ses seviyesi yöntemi klavye seslerini de konuşma sanabilir.</div>
+          </div>
+          <div class="setting" data-key="energy_margin_db" data-min="3" data-max="30" data-step="1" data-fmt="db">
+            <div class="top"><span>Ses seviyesi eşiği</span><output></output></div>
+            <input type="range">
+            <div class="hint">Sadece "ses seviyesi" yönteminde: arka plan gürültüsünün bu kadar üstü konuşma sayılır.</div>
+          </div>
+          <div class="setting" data-key="jobs" data-min="1" data-max="8" data-step="1" data-fmt="int">
+            <div class="top"><span>Aynı anda işlenen parça</span><output></output></div>
+            <input type="range">
+            <div class="hint">Yüksek: daha hızlı ama bilgisayarı daha çok yorar.</div>
+          </div>
+        </details>
+        <button id="resetBtn" style="margin-top:6px">Varsayılan ayarlara dön</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="renderCard">
+    <h2>3. Videoyu oluştur</h2>
+    <div class="muted">Kaydedilecek yer:</div>
+    <div class="row" style="margin:6px 0 12px">
+      <input type="text" id="outInput">
+      <button id="saveAsBtn">Farklı kaydet…</button>
+    </div>
+    <button id="renderBtn" class="primary big">Videoyu Oluştur</button>
+    <span class="muted" id="encInfo" style="margin-left:10px"></span>
+    <div id="rdProgress" class="progress hidden">
+      <div class="label"><span id="rdStage">…</span><span id="rdPct"></span></div>
+      <div class="bar"><div id="rdBar"></div></div>
+      <div class="row" style="margin-top:8px"><button class="danger" id="rdCancel">İptal</button></div>
+    </div>
+    <div id="rdError" class="err"></div>
+    <div id="rdDone" class="done hidden">
+      <b>Bitti!</b> <span id="rdDoneInfo"></span><br><code id="rdDonePath"></code>
+      <div class="row" style="margin-top:8px"><button id="revealBtn">Finder'da göster</button></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({error: "Sunucu yanıt vermedi"}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const fmtTime = (s) => {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0");
+};
+const fmtEta = (s) => s == null ? "" : (s < 60 ? "~" + Math.ceil(s) + " sn kaldı" : "~" + Math.ceil(s / 60) + " dk kaldı");
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let isMac = false, defaults = {}, settings = {}, info = null, segments = [], db = null, hop = 0.032;
+let overview = [], lastOutput = null, segReq = 0, defaultJobs = 2;
+
+// ---------------- ayarlar
+const fmts = {
+  pct: (v) => Math.round(v * 100) + "%", sec: (v) => v.toFixed(2) + " sn",
+  db: (v) => v + " dB", int: (v) => String(v),
+};
+function initSettings() {
+  const saved = store.get("vc_settings") || {};
+  settings = {...defaults, jobs: defaultJobs, ...saved};
+  document.querySelectorAll(".setting[data-key]").forEach((el) => {
+    const key = el.dataset.key, input = el.querySelector("input"), out = el.querySelector("output");
+    input.min = el.dataset.min; input.max = el.dataset.max; input.step = el.dataset.step;
+    input.value = settings[key];
+    out.textContent = fmts[el.dataset.fmt](+input.value);
+    input.oninput = () => {
+      settings[key] = +input.value;
+      out.textContent = fmts[el.dataset.fmt](+input.value);
+      store.set("vc_settings", settings);
+      if (key !== "jobs") refreshSegments();
+    };
+  });
+  $("mode").value = settings.mode;
+  $("mode").onchange = () => { settings.mode = $("mode").value; store.set("vc_settings", settings); refreshSegments(); };
+}
+$("resetBtn").onclick = () => { store.set("vc_settings", {}); initSettings(); refreshSegments(); };
+
+// ---------------- dosya seçme ve analiz
+$("pickBtn").onclick = async () => {
+  if (!isMac) { $("pathInput").focus(); return; }
+  try {
+    const r = await api("/api/pick", {});
+    if (r.path) { $("pathInput").value = r.path; startAnalyze(); }
+  } catch (e) { $("anError").textContent = e.message; }
+};
+$("analyzeBtn").onclick = () => startAnalyze();
+$("pathInput").onkeydown = (e) => { if (e.key === "Enter") startAnalyze(); };
+
+async function startAnalyze() {
+  const p = $("pathInput").value.trim();
+  $("anError").textContent = "";
+  if (!p) { $("anError").textContent = "Önce bir video seçin."; return; }
+  try {
+    await api("/api/analyze", {path: p});
+    $("editCard").classList.add("hidden"); $("renderCard").classList.add("hidden");
+    $("rdDone").classList.add("hidden");
+    showProgress("an", true);
+    poll("analyze");
+  } catch (e) { $("anError").textContent = e.message; }
+}
+$("anCancel").onclick = $("rdCancel").onclick = () => api("/api/cancel", {});
+
+function showProgress(prefix, on) {
+  $(prefix + "Progress").classList.toggle("hidden", !on);
+  $("analyzeBtn").disabled = $("pickBtn").disabled = $("renderBtn").disabled = on;
+}
+function poll(kind) {
+  const prefix = kind === "analyze" ? "an" : "rd";
+  const tick = async () => {
+    let st;
+    try { st = await api("/api/state"); } catch (e) { setTimeout(tick, 1000); return; }
+    const j = st.job;
+    $(prefix + "Stage").textContent = (j.stage || "") + "  " + fmtEta(j.eta);
+    $(prefix + "Pct").textContent = Math.floor((j.progress || 0) * 100) + "%";
+    $(prefix + "Bar").style.width = ((j.progress || 0) * 100) + "%";
+    if (j.running) { setTimeout(tick, 400); return; }
+    showProgress(prefix, false);
+    if (j.error) { $(prefix + "Error").textContent = j.error; return; }
+    if (kind === "analyze") onAnalyzed(); else onRendered(j.result);
+  };
+  tick();
+}
+
+async function onAnalyzed() {
+  const a = await api("/api/analysis");
+  info = a.info; hop = a.hop; overview = a.overview; defaultJobs = a.default_jobs;
+  const bin = atob(a.db_u8); db = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) db[i] = bin.charCodeAt(i);
+  $("fileInfo").textContent = `${fmtTime(info.duration)} · ${info.width}×${info.height} · ${info.fps.toFixed(2)} fps`;
+  $("outInput").value = a.default_output;
+  $("encInfo").textContent = a.encoder === "h264_videotoolbox" ? "Mac donanım hızlandırma kullanılacak" : "";
+  initSettings();
+  $("editCard").classList.remove("hidden"); $("renderCard").classList.remove("hidden");
+  const v = $("player");
+  v.src = "/media?t=" + Date.now();
+  $("videoWarn").classList.add("hidden");
+  v.onerror = () => $("videoWarn").classList.remove("hidden");
+  await refreshSegments();
+}
+
+async function refreshSegments() {
+  if (!info) return;
+  const my = ++segReq;
+  const {jobs, ...s} = settings;
+  const r = await api("/api/segments", {settings: s});
+  if (my !== segReq) return;
+  segments = r.segments;
+  const st = r.stats;
+  $("stOrig").textContent = fmtTime(st.original);
+  $("stNew").textContent = fmtTime(st.kept);
+  $("stPct").textContent = Math.round(st.removed_pct) + "%";
+  $("stCuts").textContent = st.cuts;
+  draw();
+}
+
+// ---------------- zaman çizelgesi
+function segIndexAt(t) { // t'yi içeren ya da t'den sonraki ilk parçanın indeksi
+  let lo = 0, hi = segments.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (segments[m][1] <= t) lo = m + 1; else hi = m; }
+  return lo;
+}
+function sizeCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  const ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [ctx, w, h];
+}
+function drawRegions(ctx, w, h, t0, t1, alpha) {
+  const span = t1 - t0, X = (t) => (t - t0) / span * w;
+  ctx.globalAlpha = alpha;
+  const keep = css("--keep"), cut = css("--cut");
+  let prev = t0;
+  for (let i = segIndexAt(t0); i <= segments.length; i++) {
+    const s = i < segments.length ? segments[i] : [t1, t1];
+    const a = Math.max(t0, Math.min(t1, s[0])), b = Math.min(t1, s[1]);
+    if (a > prev) { ctx.fillStyle = cut; ctx.fillRect(X(prev), 0, Math.max(1, X(a) - X(prev)), h); }
+    if (b > a) { ctx.fillStyle = keep; ctx.fillRect(X(a), 0, Math.max(1, X(b) - X(a)), h); }
+    prev = Math.max(prev, b);
+    if (s[0] >= t1) break;
+  }
+  ctx.globalAlpha = 1;
+}
+function draw() {
+  if (!info) return;
+  const cur = $("player").currentTime || 0, D = info.duration;
+  // genel görünüm
+  let [ctx, w, h] = sizeCanvas($("overview"));
+  ctx.clearRect(0, 0, w, h);
+  drawRegions(ctx, w, h, 0, D, 0.28);
+  ctx.fillStyle = css("--wave");
+  const n = overview.length;
+  for (let i = 0; i < n; i++) {
+    const x = i / n * w, v = overview[i] * h * 0.9;
+    ctx.fillRect(x, (h - v) / 2, Math.max(1, w / n), v);
+  }
+  const win = 60, t0 = Math.max(0, Math.min(D - win, cur - win / 2)), t1 = Math.min(D, t0 + win);
+  ctx.strokeStyle = css("--text"); ctx.lineWidth = 1;
+  ctx.strokeRect(t0 / D * w + .5, .5, Math.max(2, (t1 - t0) / D * w - 1), h - 1);
+  ctx.fillStyle = css("--text"); ctx.fillRect(cur / D * w - 1, 0, 2, h);
+  // yakın görünüm
+  [ctx, w, h] = sizeCanvas($("detail"));
+  ctx.clearRect(0, 0, w, h);
+  drawRegions(ctx, w, h, t0, t1, 0.22);
+  ctx.fillStyle = css("--wave");
+  const i0 = Math.floor(t0 / hop), i1 = Math.min(db.length, Math.ceil(t1 / hop));
+  const bw = w / ((t1 - t0) / hop);
+  for (let i = i0; i < i1; i++) {
+    const v = Math.max(0, (db[i] / 255 * 80 - 20) / 60) * h * 0.92;
+    ctx.fillRect((i * hop - t0) / (t1 - t0) * w, (h - v) / 2, Math.max(1, bw - 0.5), v);
+  }
+  ctx.fillStyle = css("--muted"); ctx.font = "11px -apple-system, sans-serif";
+  for (let s = Math.ceil(t0 / 10) * 10; s < t1; s += 10) {
+    const x = (s - t0) / (t1 - t0) * w; ctx.fillRect(x, h - 6, 1, 6); ctx.fillText(fmtTime(s), x + 3, h - 3);
+  }
+  ctx.fillStyle = css("--text"); ctx.fillRect((cur - t0) / (t1 - t0) * w - 1, 0, 2, h);
+  draw.t0 = t0; draw.t1 = t1;
+}
+$("overview").onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  $("player").currentTime = (e.clientX - r.left) / r.width * info.duration; draw();
+};
+$("detail").onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  $("player").currentTime = draw.t0 + (e.clientX - r.left) / r.width * (draw.t1 - draw.t0); draw();
+};
+window.addEventListener("resize", draw);
+
+// oynatırken kesilecek yerleri atla
+(function loop() {
+  const v = $("player");
+  if (info && segments.length && !v.paused && $("previewCut").checked) {
+    const t = v.currentTime, i = segIndexAt(t);
+    if (i >= segments.length) v.pause();
+    else if (t < segments[i][0] - 0.02) v.currentTime = segments[i][0];
+  }
+  if (info && !v.paused) draw();
+  requestAnimationFrame(loop);
+})();
+$("player").addEventListener("seeked", draw);
+
+// ---------------- render
+$("saveAsBtn").onclick = async () => {
+  if (!isMac) { $("outInput").focus(); return; }
+  const r = await api("/api/pick_save", {default: $("outInput").value}).catch(() => ({}));
+  if (r.path) $("outInput").value = r.path.match(/\.\w+$/) ? r.path : r.path + ".mp4";
+};
+$("renderBtn").onclick = async () => {
+  $("rdError").textContent = ""; $("rdDone").classList.add("hidden");
+  const {jobs, ...s} = settings;
+  try {
+    const r = await api("/api/render", {settings: s, output: $("outInput").value, jobs});
+    lastOutput = r.output;
+    $("player").pause();
+    showProgress("rd", true);
+    poll("render");
+  } catch (e) { $("rdError").textContent = e.message; }
+};
+function onRendered(res) {
+  $("rdDone").classList.remove("hidden");
+  $("rdDonePath").textContent = res.output;
+  $("rdDoneInfo").textContent = `(${fmtTime(res.seconds)} sürdü)`;
+  lastOutput = res.output;
+  $("revealBtn").classList.toggle("hidden", !isMac);
+}
+$("revealBtn").onclick = () => api("/api/reveal", {path: lastOutput});
+
+// ---------------- başlangıç
+(async () => {
+  const st = await api("/api/state");
+  isMac = st.is_mac; defaults = st.defaults;
+  if (!isMac) $("pickBtn").textContent = "Dosya yolu yazın →";
+  const j = st.job;
+  if (st.info) { $("pathInput").value = st.info.path; }
+  if (j.running) { const p = j.kind === "analyze" ? "an" : "rd";
+    if (p === "rd") await onAnalyzed(); showProgress(p, true); poll(j.kind); }
+  else if (st.info) onAnalyzed();
+})();
+})();
+</script>
+</body>
+</html>
